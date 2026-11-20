@@ -1,0 +1,8 @@
+CREATE TABLE events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,
+  data TEXT NOT NULL CHECK(json_valid(data)),
+  actor TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);

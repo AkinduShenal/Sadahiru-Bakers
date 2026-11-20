@@ -1,0 +1,11 @@
+import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+const root=new URL('../',import.meta.url);const read=path=>readFile(new URL(path,root),'utf8');
+const manifest=JSON.parse(await read('.openai/hosting.json'));
+manifest.d1='DB';manifest.r2=null;
+await writeFile(new URL('.openai/hosting.json',root),JSON.stringify(manifest,null,2)+'\n');
+await mkdir(new URL('dist/server/',root),{recursive:true});await mkdir(new URL('dist/.openai/',root),{recursive:true});
+const sources=await Promise.all(['src/seed.mjs','src/domain.mjs','src/api.mjs'].map(read));
+const modules=sources.map(s=>s.replace(/^import .*;\n/gm,'').replace(/^export /gm,'')).join('\n');
+const assets={};for(const [url,file,type] of [['/','public/index.html','text/html; charset=utf-8'],['/styles.css','public/styles.css','text/css; charset=utf-8'],['/app.js','public/app.js','text/javascript; charset=utf-8'],['/domain.mjs','src/domain.mjs','text/javascript'],['/seed.mjs','src/seed.mjs','text/javascript']])assets[url]={body:await read(file),type};
+await writeFile(new URL('dist/server/index.js',root),modules+'\nconst assets='+JSON.stringify(assets)+';\nexport default {async fetch(request,env){const url=new URL(request.url);if(url.pathname.startsWith("/api/"))return handleApi(request,env);const asset=assets[url.pathname];if(!asset)return new Response("Not found",{status:404});return new Response(asset.body,{headers:{"Content-Type":asset.type,"X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; connect-src \'self\'; base-uri \'none\'; form-action \'self\'","Referrer-Policy":"same-origin","Cache-Control":"no-cache"}})}};\n');
+await copyFile(new URL('.openai/hosting.json',root),new URL('dist/.openai/hosting.json',root));console.log('Built Worker with durable D1 ledger and embedded dashboard assets.');

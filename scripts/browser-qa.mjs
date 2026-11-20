@@ -1,0 +1,42 @@
+import {chromium} from '@playwright/test';
+import {spawn} from 'node:child_process';
+import {mkdtemp,mkdir,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+const temp=await mkdtemp(join(tmpdir(),'sadahiru-qa-'));
+const server=spawn(process.execPath,['scripts/server.mjs'],{env:{...process.env,PORT:'4184',BAKERY_DATA_DIR:temp},stdio:['ignore','pipe','pipe']});
+await new Promise((resolve,reject)=>{server.stdout.on('data',data=>{if(String(data).includes('http://'))resolve();});server.on('error',reject);server.on('exit',code=>reject(new Error('QA server exited '+code)));});
+let browser;let checks=0;const errors=[];
+try{
+  browser=await chromium.launch({channel:'chrome',headless:true});
+  const context=await browser.newContext({viewport:{width:1440,height:1100},locale:'en-GB'});const page=await context.newPage();
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  const base='http://127.0.0.1:4184';
+  await page.goto(base);await page.getByRole('heading',{name:'A good day starts here.'}).waitFor();checks++;
+  await mkdir('docs/screenshots',{recursive:true});await page.screenshot({path:'docs/screenshots/overview-desktop.png',fullPage:true});
+  for(const hash of ['payments','payroll','attendance','delivery','production','materials','reports','settings']){await page.goto(base+'/#'+hash);await page.locator('h1').waitFor();assert.equal(await page.locator('.error-page').count(),0);checks++;}
+  const open=async action=>page.locator(`[data-action="${action}"]`).first().click();
+  const field=(name)=>page.locator(`#modal-form [name="${name}"]`);
+  const save=async()=>{await page.locator('#save-modal').click();await page.locator('#modal').waitFor({state:'hidden'});checks++;};
+  await page.goto(base+'/#payments');await open('payment');await field('party').fill('QA Counter');await field('amount').fill('1234.56');await field('reference').fill('QA-REC-1');await save();await page.getByText('QA Counter',{exact:true}).waitFor();
+  await open('invoice');await field('party').fill('QA Shop');await field('reference').fill('QA-INV-1');await field('amount').fill('1000.00');await save();await page.getByRole('button',{name:'Invoices',exact:true}).click();await page.getByRole('button',{name:'Record payment',exact:true}).last().click();await field('amount').fill('400.00');await field('reference').fill('QA-INVPAY-1');await save();assert.ok((await page.locator('tbody').textContent()).includes('600.00'));checks++;
+  await page.goto(base+'/#materials');await open('material');await field('name').fill('QA Flour');await field('reorder').fill('10');await save();await open('stock');await field('quantity').fill('100');await save();await open('stock');await field('direction').selectOption('out');await field('quantity').fill('10.125');await save();assert.ok((await page.locator('tbody').first().textContent()).includes('89.875'));checks++;
+  await page.goto(base+'/#settings');const row=page.getByRole('row').filter({has:page.getByText('Kasun',{exact:true})});await row.getByRole('button',{name:'Edit',exact:true}).click();
+  const today=await field('startDate').getAttribute('max');await field('startDate').fill(today);await save();
+  await page.goto(base+'/#attendance');await page.getByRole('row').filter({has:page.getByText('Kasun',{exact:true})}).getByRole('button',{name:'Present',exact:true}).click();await page.locator('#toast').filter({hasText:'Attendance saved.'}).waitFor();
+  await page.goto(base+'/#delivery');await open('delivery');await field('sales').fill('30000');await page.locator('#commission-preview').getByText('LKR 500.00',{exact:true}).waitFor();await save();
+  await page.goto(base+'/#payroll');await open('advance');await field('amount').fill('1000');await save();
+  await page.getByRole('row').filter({has:page.getByText('Kasun',{exact:true})}).getByRole('button',{name:'Review & settle'}).click();await page.locator('.form-summary .total').getByText('LKR 2,000.00',{exact:true}).waitFor();await field('reference').fill('QA-SAL-1');await field('acknowledge').check();await save();
+  await page.getByRole('row').filter({has:page.getByText('Kasun',{exact:true})}).getByText('0.00',{exact:true}).first().waitFor();checks++;
+  await page.goto(base+'/#attendance');assert.equal(await page.getByRole('row').filter({has:page.getByText('Kasun',{exact:true})}).getByRole('button',{name:'Present',exact:true}).isDisabled(),true);checks++;
+  await page.goto(base+'/#production');await open('production');await field('produced').fill('100');await field('sold').fill('10');await field('remaining').fill('20');await field('alloc-S1').fill('50');await field('alloc-V1').fill('20');assert.ok((await page.locator('#production-preview').textContent()).includes('OK'));await save();
+  await page.goto(base+'/#reports');const downloadPromise=page.waitForEvent('download');await open('backup');const download=await downloadPromise;await download.saveAs(join(temp,'backup.json'));const backup=JSON.parse(await readFile(join(temp,'backup.json'),'utf8'));assert.equal(backup.format,'sadahiru-ledger-v1');assert.ok(backup.events.some(e=>e.kind==='settlement'));checks++;
+  const csvPromise=page.waitForEvent('download');await open('export-payments');const exported=await csvPromise;await exported.saveAs(join(temp,'payments.csv'));assert.ok((await readFile(join(temp,'payments.csv'),'utf8')).includes('1234.56'));checks++;
+  await page.goto(base+'/#payments');await page.getByRole('row').filter({has:page.getByText('QA Counter',{exact:true})}).getByRole('button',{name:'Reverse'}).click();await field('reason').fill('QA correction');await save();assert.equal(await page.getByText('QA Counter',{exact:true}).count(),0);checks++;
+  await page.goto(base+'/#overview');await page.screenshot({path:'docs/screenshots/overview-records.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(350);await page.screenshot({path:'docs/screenshots/overview-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);checks++;
+  await page.getByRole('button',{name:'Toggle navigation'}).click();await page.locator('#nav').getByRole('link',{name:'Payments',exact:true}).click();await page.locator('h1').filter({hasText:'Payments'}).waitFor();checks++;
+  await page.screenshot({path:'docs/screenshots/payments-mobile.png',fullPage:true});assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({passed:checks,consoleErrors:errors,backupEventCount:backup.events.length,screenshots:'docs/screenshots',testDataDirectory:temp}));
+}finally{await browser?.close();server.kill('SIGTERM');}
