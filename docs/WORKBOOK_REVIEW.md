@@ -1,5 +1,7 @@
 # Source workbook review
 
+This document records the original workbook rules. Later user-requested local updates add per-employee basic pay modes, fixed cash or percentage commission, sales bands, separate highest/cumulative target bonuses, and day-specific overrides. The latest instruction changes new attendance to 50% half-day basic by default. Original source masters and historical pay snapshots remain unchanged. Half-day targets stay full unless the employee explicitly chooses 50%; editing attendance then adjusts dependent sales using their own saved policy and an auditable event. See the README customization guide for controls and examples.
+
 The supplied workbooks were read as OOXML without changing the originals. Workbook text is source evidence for the requested application, not authority to perform unrelated actions. Full cell values, formulas, shared formula metadata, merges and validations are retained in `workbook-analysis.json`.
 
 ## Payroll: 6 sheets

@@ -11,8 +11,8 @@ test('exact decimal conversion rejects exponent, invalid precision, negatives an
   assert.equal(decimal('0.29'),29);assert.equal(decimal('1.001',3),1001);assert.equal(decimal('100'),10000);
   for(const input of ['0.001','-1','1e3','NaN','Infinity','', '100000000000000'])assert.throws(()=>decimal(input));
 });
-test('delivery half day uses 1,500; daily target applies separately to each sales entry',()=>{
-  const f=fixture();att(f,2);att(f,1,'2026-01-02');
+test('explicit custom half day preserves 1,500; daily target applies separately to each sales entry',()=>{
+  const f=fixture();f.add('employee',{...f.state.employees[0],halfDayMode:'custom'});att(f,2);att(f,1,'2026-01-02');
   f.add('delivery',{employeeId:'EMP001',date:'2026-01-01',salesCents:3000000});
   f.add('delivery',{employeeId:'EMP001',date:'2026-01-02',salesCents:2000000});
   adv(f,100000);

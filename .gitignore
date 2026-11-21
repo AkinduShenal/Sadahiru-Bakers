@@ -5,3 +5,6 @@ dist/
 *.tar.gz
 .env*
 .openai/*.local.*
+.DS_Store
+backups/
+sadahiru-backup-*.json
