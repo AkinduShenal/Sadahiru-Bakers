@@ -78,7 +78,7 @@ cd /Users/akindushenal/Desktop/Sadahiru_Bakers/sadahiru-admin
 npm start
 ```
 
-Open `http://127.0.0.1:4173`. Local records persist in `.data/bakery.sqlite`. Local preview is intentionally restricted to loopback and treats its user as the owner. Do not expose the local development server to a network. Hosted access uses the private Sites sign-in boundary and requires authenticated identity on each API route.
+Open `http://127.0.0.1:4173`. Local records persist in `.data/bakery.sqlite`. Local preview is intentionally restricted to loopback and treats its user as the owner. Do not expose the local development server to a network. Private Sites hosting uses its sign-in boundary; direct Cloudflare hosting uses the owner login described below. Both require authenticated access to business records.
 
 Optional environment variables: `PORT` and `BAKERY_DATA_DIR`. Local and hosted databases are separate; no test or preview transactions are copied into production.
 
@@ -99,31 +99,52 @@ This starts a separate server with a temporary SQLite database and does not modi
 
 `scripts/build.mjs` produces a self-contained Cloudflare Worker. `.openai/hosting.json` retains the private Site ID and declares the D1 `DB` binding. The bounded migration under `drizzle/` creates the durable ledger. The Sites workflow packages this migration and applies it before deployment.
 
-## Direct Cloudflare deployment (initial setup)
+## Direct Cloudflare deployment and owner login
 
 The repository root is `sadahiru-admin` on this computer; that directory itself
 is the root of the GitHub repository. For Workers Builds, leave the root directory
 at the repository root, use `npm run build` as the build command and
 `npx wrangler deploy` as the deploy command. Use Node.js 24 or newer for builds.
 
-`wrangler.jsonc` points to the generated `dist/server/index.js` Worker and binds
+`wrangler.jsonc` points to `src/cloudflare-entry.mjs`, which protects the generated
+`dist/server/index.js` Worker, and binds
 `DB` to the separately created `sadahiru-bakers-db` D1 database. Its empty `events`
 table was created in the Cloudflare console with both ledger migrations combined;
 do not re-run the initial CREATE TABLE or ADD COLUMN against that table.
 
-This is deployment configuration only. Direct `workers.dev` access and preview
-URLs are disabled, and no routes are configured. Keep them disabled until
-standalone authentication is implemented and verified: the current API trusts
-identity headers supplied by the private Sites hosting boundary. Those headers
-are not authentication on an ordinary public Worker. Do not enable `LOCAL_DEV`
-on a hosted Worker. The first deployment will not provide a public dashboard URL.
+The `workers.dev` URL is enabled and preview URLs remain disabled. Every page,
+asset and API request requires HTTPS and the browser's built-in owner login.
+Cloudflare Zero Trust and a payment card are not required for this login.
+
+Before signing in:
+
+1. Generate a random owner password on your own computer with
+   `openssl rand -base64 32` and save it in your password manager. Do not paste it
+   into chat or commit it. The app accepts 32–128 characters from the base64 or
+   base64url alphabet; use the generated random value, not a human-chosen phrase.
+2. In the Cloudflare Worker, open **Settings → Variables and Secrets → Add**.
+   Select **Secret**, name it `BAKERY_OWNER_PASSWORD`, and paste the generated
+   password as the value. Save/deploy the change. This must be a runtime secret,
+   not a build variable. Alternatively run `npx wrangler secret put BAKERY_OWNER_PASSWORD`.
+3. After the updated code is deployed, open the HTTPS `workers.dev` address
+   shown under **Domains** (or **Settings → Domains & Routes**). Sign in using
+   username `owner` and the generated password. Until the secret is configured,
+   all requests return HTTP 503 and no bakery data is served.
+
+The entry point verifies credentials on every request, replaces any supplied
+Sites identity headers with the verified owner, and never enables the local
+development bypass. Authenticated responses are marked private and no-store.
+Changing the secret rejects the old password immediately. This is one shared
+owner account using HTTP Basic authentication, without MFA, account management,
+or an application logout button. For a shared computer, use a private browsing
+window and close all its windows when finished so credentials are not retained
+in a normal browser session.
 
 The existing local ledger has not been migrated to this D1 database. Back it up
 and perform a separately verified migration before using the cloud dashboard for
 business records.
 
 ## Calculation rules and limits
-
 
 Read [the workbook review](docs/WORKBOOK_REVIEW.md) for source cell references, discrepancies, assumptions and calculation policies.
 

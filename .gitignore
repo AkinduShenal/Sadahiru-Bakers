@@ -4,6 +4,7 @@ dist/
 *.sqlite*
 *.tar.gz
 .env*
+.dev.vars*
 .openai/*.local.*
 .DS_Store
 backups/
