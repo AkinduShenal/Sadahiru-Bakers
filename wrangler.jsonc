@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sadahiru-bakers",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-01",
+  // The current API expects the private Sites identity boundary. Keep direct
+  // access disabled until standalone authentication has been implemented.
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sadahiru-bakers-db",
+      "database_id": "2a8e5d23-296c-445d-b470-3cb2c61fa0d1"
+    }
+  ]
+}

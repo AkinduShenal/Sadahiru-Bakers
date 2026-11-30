@@ -99,7 +99,31 @@ This starts a separate server with a temporary SQLite database and does not modi
 
 `scripts/build.mjs` produces a self-contained Cloudflare Worker. `.openai/hosting.json` retains the private Site ID and declares the D1 `DB` binding. The bounded migration under `drizzle/` creates the durable ledger. The Sites workflow packages this migration and applies it before deployment.
 
+## Direct Cloudflare deployment (initial setup)
+
+The repository root is `sadahiru-admin` on this computer; that directory itself
+is the root of the GitHub repository. For Workers Builds, leave the root directory
+at the repository root, use `npm run build` as the build command and
+`npx wrangler deploy` as the deploy command. Use Node.js 24 or newer for builds.
+
+`wrangler.jsonc` points to the generated `dist/server/index.js` Worker and binds
+`DB` to the separately created `sadahiru-bakers-db` D1 database. Its empty `events`
+table was created in the Cloudflare console with both ledger migrations combined;
+do not re-run the initial CREATE TABLE or ADD COLUMN against that table.
+
+This is deployment configuration only. Direct `workers.dev` access and preview
+URLs are disabled, and no routes are configured. Keep them disabled until
+standalone authentication is implemented and verified: the current API trusts
+identity headers supplied by the private Sites hosting boundary. Those headers
+are not authentication on an ordinary public Worker. Do not enable `LOCAL_DEV`
+on a hosted Worker. The first deployment will not provide a public dashboard URL.
+
+The existing local ledger has not been migrated to this D1 database. Back it up
+and perform a separately verified migration before using the cloud dashboard for
+business records.
+
 ## Calculation rules and limits
+
 
 Read [the workbook review](docs/WORKBOOK_REVIEW.md) for source cell references, discrepancies, assumptions and calculation policies.
 
